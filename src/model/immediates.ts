@@ -165,6 +165,12 @@ const KINDS: Record<ImmediateKind, KindInfo> = {
       'a negative one-byte value is an abstract type (0x70 func, 0x6F extern, 0x6E any, ' +
       '0x6D eq, 0x6C i31, 0x6B struct, 0x6A array, 0x69 exn, 0x74 noexn, 0x73 nofunc, ' +
       '0x72 noextern, 0x71 none); a value of 0 or more is a typeidx',
+    // Exact heap types come from the custom descriptors proposal. The note is limited
+    // to its own instructions, because the encoding is not standardised yet.
+    note: (op) =>
+      op.proposal === 'custom-descriptors'
+        ? labelled('Exact heap type', '(exact <i>x</i>) is encoded as 0x62, then <i>x</i> as a u32 type index.')
+        : '',
   },
   blocktype: {
     encoding: 's33',
