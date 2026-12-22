@@ -9,6 +9,7 @@
     "extract": "node --experimental-strip-types scripts/extract.ts",
     "verify": "node --experimental-strip-types scripts/verify.ts",
     "verify:examples": "node --experimental-strip-types scripts/verify-examples.ts",
+    "record:proposals": "node --experimental-strip-types scripts/record-proposals.ts",
     "typecheck": "tsc --noEmit",
     "serve": "node --experimental-strip-types scripts/serve.ts",
     "audit": "node --experimental-strip-types scripts/audit.ts"
@@ -21,6 +22,6 @@
   },
   "license": "(MIT OR Apache-2.0)",
   "dependencies": {
-    "wabt": "^1.0.39"
+    "watr": "^5.13.9"
   }
 }

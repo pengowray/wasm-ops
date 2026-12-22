@@ -1,0 +1,22 @@
+[package]
+name = "wat-compiler"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT OR Apache-2.0"
+description = "The WAT compiler used by the chart's runnable examples"
+
+[lib]
+crate-type = ["cdylib"]
+
+# wast and wasmparser are released together and have to match.
+[dependencies]
+wast = { version = "=264.0.0", default-features = false, features = ["wasm-module"] }
+wasmparser = { version = "=0.264.0", default-features = false, features = ["std", "validate", "features", "simd"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
