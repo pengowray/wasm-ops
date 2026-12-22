@@ -1941,7 +1941,7 @@ button.ghost:hover { color: var(--fg); border-color: var(--accent); }
 	display: inline-block;
 	width: 3ch;
 	margin-right: 1.4ch;
-	color: var(--fg-faint);
+	color: var(--fg-dim);
 }
 
 .memory-byte-changed {
