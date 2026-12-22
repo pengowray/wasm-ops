@@ -36,6 +36,7 @@ npm run build     # generate dist/
 npm run serve     # preview it at http://localhost:10303
 npm run verify    # check the data
 npm run verify:examples # run supported examples and verify unsupported ones fail clearly
+npm run audit     # compare the data with wabt's opcode table; fails on unexplained differences
 npm run typecheck
 ```
 
@@ -81,13 +82,8 @@ snapshot along with that check should be dropped.
 Pushing to `main` builds the site and deploys it to GitHub Pages via
 `.github/workflows/pages.yml`. Nothing generated is committed.
 
-> **Note:** this needs the repository's Pages source set to **GitHub Actions**
-> (Settings → Pages → Build and deployment → Source). While it is still set to
-> "Deploy from a branch: main /docs", the workflow will build but the deploy step
-> will not publish.
-
-`docs/` holds the previous hand-written version. It stays until that switch is
-made, then it can go.
+`docs/` holds the previous hand-written version. The build copies it to `/old/`
+on the site and takes the custom domain from `docs/CNAME`, so keep the folder.
 
 ## Licence
 

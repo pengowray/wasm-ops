@@ -264,6 +264,7 @@ function main(): void {
       ? `\n${unexplained} difference(s) need a decision.`
       : '\nNothing unexplained.',
   );
+  if (unexplained) process.exitCode = 1;
 
   const uncovered = data.opcodes.filter((o) => o.name && !checked(o)).length;
   console.log(
