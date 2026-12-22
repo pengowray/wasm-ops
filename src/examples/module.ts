@@ -27,6 +27,16 @@ function layOut(declaration: string): string[] {
   return [match[1]!, ...match[2]!.split(/ (?=[a-z])/).map((line) => `  ${line}`), ')'];
 }
 
+/** Starts the comments that follow an instruction in the same column. */
+function alignComments(lines: string[]): string[] {
+  const parts = lines.map((line) => /^(.*\S) +(;; .*)$/.exec(line));
+  const width = Math.max(...parts.map((part) => part?.[1]?.length ?? 0));
+  return lines.map((line, i) => {
+    const part = parts[i];
+    return part ? `${part[1]!.padEnd(width)}   ${part[2]}` : line;
+  });
+}
+
 /**
  * A module with the declarations and one exported function, `run`.
  *
@@ -37,7 +47,7 @@ function layOut(declaration: string): string[] {
 export function func(declarations: string[], body: string, result = 'i32'): string {
   const [first = '', ...rest] = body.split('\n');
   const shared = Math.min(...rest.filter(Boolean).map((line) => line.search(/\S/)));
-  const lines = [first, ...rest.map((line) => line.slice(shared))];
+  const lines = alignComments([first, ...rest.map((line) => line.slice(shared))]);
   const results = result ? ` (result ${result})` : '';
   return [
     '(module',
