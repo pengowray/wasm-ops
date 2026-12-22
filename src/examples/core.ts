@@ -166,9 +166,9 @@ const EXAMPLES: Record<string, CoreExample> = {
   },
   'memory.init': {
     body: [
-      'i32.const 0',
-      'i32.const 0',
-      'i32.const 4',
+      'i32.const 0   ;; address in memory',
+      'i32.const 0   ;; offset in the segment',
+      'i32.const 4   ;; number of bytes',
       'memory.init $bytes',
       'i32.const 0',
       'i32.load',
@@ -183,9 +183,9 @@ const EXAMPLES: Record<string, CoreExample> = {
   },
   'memory.copy': {
     body: [
-      'i32.const 4',
-      'i32.const 0',
-      'i32.const 4',
+      'i32.const 4   ;; destination address',
+      'i32.const 0   ;; source address',
+      'i32.const 4   ;; number of bytes',
       'memory.copy',
       'i32.const 4',
       'i32.load',
@@ -194,12 +194,19 @@ const EXAMPLES: Record<string, CoreExample> = {
     note: 'Copies four bytes from address 0 to address 4, then loads them as an i32. The result is 0x12345678 in hexadecimal.',
   },
   'memory.fill': {
-    body: ['i32.const 0', 'i32.const 65', 'i32.const 4', 'memory.fill', 'i32.const 0', 'i32.load'],
+    body: [
+      'i32.const 0      ;; address',
+      'i32.const 0x41   ;; byte to write',
+      'i32.const 4      ;; number of bytes',
+      'memory.fill',
+      'i32.const 0',
+      'i32.load',
+    ],
     declarations: '  (memory (export "memory") 1)',
     note: 'Sets the first four bytes to 0x41, then loads them as an i32. The result is 0x41414141 in hexadecimal.',
   },
   'table.get': {
-    body: ['i32.const 0', 'table.get $items', 'ref.is_null'],
+    body: ['i32.const 0   ;; index', 'table.get $items', 'ref.is_null'],
     declarations: '  (table $items (export "table") 2 funcref)',
     note: 'The table element is empty, so the instruction returns a null reference and ref.is_null returns 1.',
   },
@@ -228,20 +235,34 @@ const EXAMPLES: Record<string, CoreExample> = {
     note: 'Adds one element to the table. The result is the size before the change.',
   },
   'table.fill': {
-    body: ['i32.const 0', 'ref.func $item', 'i32.const 2', 'table.fill $items', 'i32.const 1'],
-    declarations: '  (table $items (export "table") 2 funcref)\n  (func $item)\n  (elem declare func $item)',
-    note: 'Both table slots are filled with the same function reference.',
+    body: [
+      'i32.const 0   ;; start index',
+      'ref.func $answer',
+      'i32.const 2   ;; number of elements',
+      'table.fill $items',
+      'i32.const 1',
+      'call_indirect $items (result i32)',
+    ],
+    declarations:
+      '  (table $items (export "table") 2 funcref)\n' +
+      '  (func $answer (result i32) i32.const 42)\n' +
+      '  (elem declare func $answer)',
+    note: 'Sets both elements of the table to the same function reference, then calls the function at index 1. It returns 42.',
   },
   'table.init': {
     body: [
-      'i32.const 0',
-      'i32.const 0',
+      'i32.const 1   ;; index in the table',
+      'i32.const 0   ;; index in the segment',
+      'i32.const 1   ;; number of elements',
+      'table.init $items $functions',
       'i32.const 1',
-      'table.init $items $source',
-      'i32.const 1',
+      'call_indirect $items (result i32)',
     ],
-    declarations: '  (table $items (export "table") 2 funcref)\n  (func $item)\n  (elem $source func $item)',
-    note: 'One reference from a passive element segment is copied into the table.',
+    declarations:
+      '  (table $items (export "table") 2 funcref)\n' +
+      '  (func $answer (result i32) i32.const 42)\n' +
+      '  (elem $functions func $answer)',
+    note: 'Copies the function reference from the element segment to index 1 of the table, then calls the function there. It returns 42.',
   },
   'elem.drop': {
     body: ['elem.drop $source', 'i32.const 1'],
@@ -250,14 +271,18 @@ const EXAMPLES: Record<string, CoreExample> = {
   },
   'table.copy': {
     body: [
-      'i32.const 1',
-      'i32.const 0',
-      'i32.const 1',
+      'i32.const 1   ;; destination index',
+      'i32.const 0   ;; source index',
+      'i32.const 1   ;; number of elements',
       'table.copy $items $items',
       'i32.const 1',
+      'call_indirect $items (result i32)',
     ],
-    declarations: '  (table $items (export "table") 2 funcref)\n  (func $item)\n  (elem (i32.const 0) func $item)',
-    note: 'One table entry is copied from slot 0 to slot 1.',
+    declarations:
+      '  (table $items (export "table") 2 funcref)\n' +
+      '  (func $answer (result i32) i32.const 42)\n' +
+      '  (elem (i32.const 0) func $answer)',
+    note: 'Copies the function reference at index 0 of the table to index 1, then calls the function at index 1. It returns 42.',
   },
   'atomic.fence': {
     body: [
