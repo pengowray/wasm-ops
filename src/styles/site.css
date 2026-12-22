@@ -580,6 +580,9 @@ button.ghost:hover { color: var(--fg); border-color: var(--accent); }
 .icon-button {
 	display: inline-grid;
 	place-items: center;
+	/* `.js-only` makes some of these buttons flex, where place-items does not
+	   centre horizontally. */
+	justify-content: center;
 	width: 2rem;
 	height: 2rem;
 	padding: 0;
@@ -589,6 +592,7 @@ button.ghost:hover { color: var(--fg); border-color: var(--accent); }
 	border-radius: var(--radius);
 	cursor: pointer;
 }
+.about-close, .panel-close { font-size: 1.3rem; line-height: 1; }
 .icon-button:hover { color: var(--accent); border-color: var(--accent); }
 .icon-button svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
 .icon-moon { fill: currentColor; stroke: none; }
