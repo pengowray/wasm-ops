@@ -1,133 +1,86 @@
 /**
- * Compiles and executes every supported example. Unsupported examples are
- * deliberately active (not commented-out spellings), visibly marked, and
- * checked to ensure that the bundled compiler or runtime really rejects them.
+ * Compiles and runs the example of every instruction.
+ *
+ *   npm run verify:examples              check them all
+ *   npm run verify:examples -- --print   also list each result
+ *
+ * Examples for unfinished proposals have to compile. If this version of Node
+ * runs them, the result has to match the one recorded from Chrome in
+ * `proposal-results.json`; see `scripts/record-proposals.ts`.
  */
 
-import wabtFactory from 'wabt';
-import { exampleFor } from '../src/client/examples.ts';
+import { readFileSync } from 'node:fs';
+import { exampleFor } from '../src/examples/index.ts';
+import proposals from '../src/examples/proposal-results.json' with { type: 'json' };
 import { loadData } from '../src/model/load.ts';
+import type { Opcode } from '../src/model/types.ts';
+import { loadCompiler } from '../src/wat/compiler.ts';
+import { runExample } from '../src/wat/run.ts';
 
-const features = {
-  exceptions: true,
-  mutable_globals: true,
-  sat_float_to_int: true,
-  sign_extension: true,
-  simd: true,
-  threads: true,
-  function_references: true,
-  multi_value: true,
-  tail_call: true,
-  bulk_memory: true,
-  reference_types: true,
-  gc: true,
-  memory64: true,
-  extended_const: true,
-  relaxed_simd: true,
-};
+const recorded: Record<string, string | null> = proposals.results;
+const wasm = readFileSync(new URL('../compiler/wat-compiler.wasm', import.meta.url));
+
+/** The spelling in WAT of an instruction that the chart names differently. */
+function watName(op: Opcode, instruction: string | undefined): string {
+  return instruction ?? op.name!.replace(/ (t|null)$/, '');
+}
+
+function contains(binary: Uint8Array, bytes: number[]): boolean {
+  return binary.some((_, at) => bytes.every((byte, i) => binary[at + i] === byte));
+}
 
 async function main(): Promise<void> {
-  const wabt = await wabtFactory();
+  const compile = await loadCompiler(wasm);
+  const print = process.argv.includes('--print');
   const failures: string[] = [];
-  let checked = 0;
-  let runnable = 0;
-  let unsupported = 0;
+  let ran = 0;
+  let compiled = 0;
 
   for (const op of loadData().opcodes) {
+    if (!op.name || op.prefixFor?.length) continue;
+    const fail = (message: string) => failures.push(`${op.id} ${op.name}: ${message}`);
+
     const example = exampleFor(op);
-    if (!example) continue;
-    checked++;
-
-    const watName = op.name === 'select t' ? 'select' : op.name!;
-    if (!example.source.includes(watName)) {
-      failures.push(`${op.id} (${op.name}): source does not name its instruction`);
+    if (!example) {
+      fail('has no example');
       continue;
     }
-    if (op.name?.includes('atomic') && !example.source.includes('worker or thread')) {
-      failures.push(`${op.id} (${op.name}): atomic example does not explain its concurrency context`);
-      continue;
+    if (!example.source.includes(watName(op, example.instruction))) {
+      fail('the example does not contain the instruction');
     }
 
-    if (!example.starterComplete) {
-      const expectedMarker =
-        example.unsupportedKind === 'future' ? 'FUTURE SYNTAX:' : 'KNOWN INVALID:';
-      if (!example.source.includes(expectedMarker)) {
-        failures.push(`${op.id} (${op.name}): unsupported source is not clearly marked`);
-        continue;
-      }
-
-      let rejected = false;
-      let module: ReturnType<typeof wabt.parseWat> | undefined;
-      try {
-        module = wabt.parseWat(`${op.id}.wat`, example.source, features);
-        const binary = module.toBinary({ canonicalize_lebs: true }).buffer;
-        const buffer = binary.buffer as ArrayBuffer;
-        if (!WebAssembly.validate(buffer)) {
-          rejected = true;
-        } else {
-          await WebAssembly.instantiate(buffer, {});
-        }
-      } catch {
-        rejected = true;
-      } finally {
-        module?.destroy();
-      }
-
-      if (!rejected) {
-        failures.push(`${op.id} (${op.name}): marked unsupported but compiles and instantiates`);
-      } else {
-        unsupported++;
-      }
+    const result = await runExample(compile, example);
+    if (print) {
+      const value = 'value' in result ? result.value : result.message;
+      console.log(`${op.id} ${op.name}: ${result.status} ${value}`);
+    }
+    if (result.status === 'invalid') {
+      fail(`does not compile. ${result.message}`);
       continue;
     }
 
-    try {
-      const module = wabt.parseWat(`${op.id}.wat`, example.source, features);
-      try {
-        const binary = module.toBinary({ canonicalize_lebs: true }).buffer;
-        const buffer = binary.buffer as ArrayBuffer;
-        if (!WebAssembly.validate(buffer)) {
-          throw new Error('browser validation failed');
-        }
-        const instance = await WebAssembly.instantiate(buffer, {});
-        const run = instance.instance.exports['run'];
-        if (typeof run !== 'function') throw new Error('runnable example has no run export');
-        runnable++;
-        let result: unknown;
-        try {
-          result = run(...Array.from({ length: run.length }, () => 42));
-          if (op.name === 'unreachable') throw new Error('unreachable did not trap');
-        } catch (error) {
-          if (op.name !== 'unreachable') throw error;
-        }
+    // This also checks the chart's own encodings against the compiler's. The
+    // withdrawn opcodes have examples that use the current instruction.
+    const withdrawn = op.status === 'withdrawn';
+    if (!withdrawn && !contains(compile(example.source, example.compiler), op.bytes)) {
+      fail(`the module does not contain the chart's bytes for it, ${op.bytes.join(' ')}`);
+    }
 
-        const shouldReturnNonZero =
-          /^i(?:32|64)\.(?:add|sub|mul|div_[su]|rem_[su]|and|or|xor|shl|shr_[su]|rotl|rotr|clz|ctz|popcnt|eqz|eq|ne|lt_[su]|gt_[su]|le_[su]|ge_[su])$/.test(
-            op.name ?? '',
-          );
-        if (shouldReturnNonZero) {
-          if (result === 0 || result === 0n) throw new Error('example returns a trivial zero');
-        }
-
-        if (op.stack?.html.match(/→\s*\[[^\]]*v128/)) {
-          if (!example.source.includes('extract_lane')) {
-            throw new Error('vector result is not projected to a visible lane');
-          }
-          if (result === undefined || (typeof result === 'number' && Number.isNaN(result))) {
-            throw new Error('vector projection does not produce a readable value');
-          }
-        }
-        if (op.name === 'f64x2.min' && result !== 3) {
-          throw new Error(`expected lane 0 to demonstrate min with 3, received ${String(result)}`);
-        }
-        if (example.source.includes('(memory ') && (result === 42 || result === 42n)) {
-          throw new Error('memory example returns the generic fixture value 42');
-        }
-      } finally {
-        module.destroy();
-      }
-    } catch (error) {
-      failures.push(`${op.id} (${op.name}): ${String(error).split('\n')[0]}`);
+    const isProposal = op.id in recorded;
+    if (result.status === 'rejected') {
+      if (isProposal) compiled++;
+      else fail(`compiles, but does not run. ${result.message}`);
+      continue;
+    }
+    if (result.status === 'trapped') {
+      if (op.name === 'unreachable') ran++;
+      else fail(`traps. ${result.message}`);
+      continue;
+    }
+    ran++;
+    if (op.name === 'unreachable') fail('does not trap');
+    if (isProposal && recorded[op.id] !== null && recorded[op.id] !== result.value) {
+      fail(`the result is ${result.value}, but Chrome's was ${recorded[op.id]}`);
     }
   }
 
@@ -136,10 +89,7 @@ async function main(): Promise<void> {
     failures.forEach((failure) => console.error(`  ${failure}`));
     process.exit(1);
   }
-  console.log(
-    `${runnable} runnable WAT examples compile and execute; ` +
-      `${unsupported} unsupported examples fail as documented (${checked} total)`,
-  );
+  console.log(`${ran} examples run. ${compiled} more compile, but need a proposal that Node ${process.version} does not enable.`);
 }
 
 await main();

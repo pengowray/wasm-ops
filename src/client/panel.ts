@@ -14,7 +14,7 @@
 
 import type { Opcode } from '../model/types.ts';
 import { renderEncoding, renderHeading } from '../render/items.ts';
-import { exampleFor } from './examples.ts';
+import { exampleFor } from '../examples/index.ts';
 import { Playground } from './playground.ts';
 
 export class Panel {

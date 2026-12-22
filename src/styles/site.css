@@ -1800,13 +1800,6 @@ button.ghost:hover { color: var(--fg); border-color: var(--accent); }
 	color: var(--fg-dim);
 }
 
-.example-shell[data-runnable="false"] .example-note {
-	padding: .55rem .65rem;
-	border-left: 3px solid var(--enc-prefix);
-	background: var(--legacy-bg);
-	color: var(--fg);
-}
-
 .example-workspace { min-width: 0; }
 .example-editor-pane,
 .example-output-pane { min-width: 0; }
@@ -1879,6 +1872,18 @@ button.ghost:hover { color: var(--fg); border-color: var(--accent); }
 	font: 700 1.45rem/1.25 'Source Code Pro', ui-monospace, monospace;
 	color: var(--fg);
 }
+
+/* The lane type of a vector result, such as i32x4. */
+.example-type {
+	margin-right: .5rem;
+	font-size: .85rem;
+	font-weight: 400;
+	color: var(--fg-dim);
+}
+
+.example-notice-title { color: var(--fg); }
+.example-expected { margin: .45rem 0 0; color: var(--fg); }
+.example-expected code { font-weight: 700; }
 
 .example-progress { color: var(--fg-faint); }
 .example-meta { margin: .55rem 0 0; font-size: .75rem; color: var(--fg-faint); }

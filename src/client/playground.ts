@@ -1,53 +1,73 @@
 import type { Opcode } from '../model/types.ts';
-import { exampleFor, type WatExample } from './examples.ts';
+import { proposal } from '../model/proposals.ts';
+import { exampleFor, type Example } from '../examples/index.ts';
+import proposalResults from '../examples/proposal-results.json' with { type: 'json' };
+import type { RunRequest, RunResult, Snapshot } from '../wat/run.ts';
 
-interface WorkerReply {
-  id: number;
-  ok: boolean;
-  buffer?: Uint8Array;
-  error?: string;
-}
+const TIME_LIMIT_SECONDS = 5;
 
-interface Snapshot {
-  memory?: Uint8Array;
-  globals: Record<string, unknown>;
-  tables: Record<string, number>;
-}
+type WorkerMessage =
+  | { type: 'ready' }
+  | { type: 'failed'; message: string }
+  | { type: 'result'; result: RunResult };
 
-class WatCompiler {
+/** Runs examples in a worker, which is replaced if an example does not finish. */
+class Runner {
   #worker: Worker | null = null;
-  #nextId = 0;
-  #pending = new Map<number, { resolve: (buffer: Uint8Array) => void; reject: (error: Error) => void }>();
+  #ready: Promise<void> | null = null;
 
-  compile(source: string): Promise<Uint8Array> {
-    if (!this.#worker) {
-      this.#worker = new Worker(new URL('assets/wat-worker.js', document.baseURI));
-      this.#worker.addEventListener('message', (event: MessageEvent<WorkerReply>) => {
-        const reply = event.data;
-        const pending = this.#pending.get(reply.id);
-        if (!pending) return;
-        this.#pending.delete(reply.id);
-        if (reply.ok && reply.buffer) pending.resolve(reply.buffer);
-        else pending.reject(new Error(reply.error ?? 'The WAT compiler failed.'));
+  #start(): { worker: Worker; ready: Promise<void> } {
+    if (this.#worker && this.#ready) return { worker: this.#worker, ready: this.#ready };
+    const worker = new Worker(new URL('assets/wat-worker.js', document.baseURI));
+    const ready = new Promise<void>((resolve, reject) => {
+      const fail = (message: string) => {
+        this.#stop();
+        reject(new Error(message));
+      };
+      worker.addEventListener('message', ({ data }: MessageEvent<WorkerMessage>) => {
+        if (data.type === 'ready') resolve();
+        else if (data.type === 'failed') fail(data.message);
       });
-      this.#worker.addEventListener('error', (event) => {
-        const error = new Error(event.message || 'The WAT compiler could not start.');
-        for (const pending of this.#pending.values()) pending.reject(error);
-        this.#pending.clear();
-        this.#worker?.terminate();
-        this.#worker = null;
-      });
-    }
+      worker.addEventListener('error', (event) =>
+        fail(event.message || 'The WAT compiler did not load.'),
+      );
+    });
+    this.#worker = worker;
+    this.#ready = ready;
+    return { worker, ready };
+  }
 
-    const id = ++this.#nextId;
+  #stop(): void {
+    this.#worker?.terminate();
+    this.#worker = null;
+    this.#ready = null;
+  }
+
+  async run(request: RunRequest): Promise<RunResult> {
+    const { worker, ready } = this.#start();
+    await ready;
     return new Promise((resolve, reject) => {
-      this.#pending.set(id, { resolve, reject });
-      this.#worker!.postMessage({ id, source });
+      const done = () => {
+        clearTimeout(timer);
+        worker.removeEventListener('message', receive);
+      };
+      const receive = ({ data }: MessageEvent<WorkerMessage>) => {
+        if (data.type !== 'result') return;
+        done();
+        resolve(data.result);
+      };
+      const timer = setTimeout(() => {
+        done();
+        this.#stop();
+        reject(new Error(`Stopped: still running after ${TIME_LIMIT_SECONDS} seconds.`));
+      }, TIME_LIMIT_SECONDS * 1000);
+      worker.addEventListener('message', receive);
+      worker.postMessage(request);
     });
   }
 }
 
-const compiler = new WatCompiler();
+const runner = new Runner();
 
 function escapeHtml(value: string): string {
   return value
@@ -55,30 +75,6 @@ function escapeHtml(value: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
-}
-
-function printable(value: unknown): string {
-  if (typeof value === 'bigint') return `${value}n`;
-  if (typeof value === 'number' && Number.isNaN(value)) return 'NaN';
-  if (value === Infinity) return 'Infinity';
-  if (value === -Infinity) return '-Infinity';
-  if (Array.isArray(value)) return `[${value.map(printable).join(', ')}]`;
-  if (value === undefined) return 'completed';
-  return String(value);
-}
-
-function snapshot(exports: WebAssembly.Exports): Snapshot {
-  const state: Snapshot = { globals: {}, tables: {} };
-  for (const [name, value] of Object.entries(exports)) {
-    if (value instanceof WebAssembly.Memory && !state.memory) {
-      state.memory = new Uint8Array(value.buffer.slice(0, 16));
-    } else if (value instanceof WebAssembly.Global) {
-      state.globals[name] = value.value;
-    } else if (value instanceof WebAssembly.Table) {
-      state.tables[name] = value.length;
-    }
-  }
-  return state;
 }
 
 function hex(bytes: Uint8Array, before?: Uint8Array): string {
@@ -114,8 +110,8 @@ function stateRows(before: Snapshot, after: Snapshot): string {
     rows.push(
       stateRow(
         `Global ${escapeHtml(name)}`,
-        escapeHtml(printable(before.globals[name])),
-        escapeHtml(printable(after.globals[name])),
+        escapeHtml(before.globals[name] ?? ''),
+        escapeHtml(after.globals[name] ?? ''),
       ),
     );
   }
@@ -131,18 +127,18 @@ function stateRows(before: Snapshot, after: Snapshot): string {
   return rows.join('');
 }
 
-function cleanError(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  return message
-    .replace(/^Error:\s*/, '')
-    .replace(/example\.wat:/g, 'line ')
-    .replace(/\n+\^+\n?/g, '\n')
-    .trim();
+function block(title: string, kind: 'error' | 'notice', message: string, body = ''): string {
+  return (
+    `<strong class="example-${kind}-title">${escapeHtml(title)}</strong>${body}` +
+    `<pre class="example-error">${escapeHtml(message)}</pre>`
+  );
 }
 
 export class Playground {
   #root: HTMLElement;
-  #example: WatExample;
+  #example: Example;
+  /** Set for examples that browsers do not run by default yet. */
+  #proposal: { name: string; result: string | undefined } | null;
   #editor: HTMLTextAreaElement;
   #output: HTMLElement;
   #run: HTMLButtonElement;
@@ -151,18 +147,16 @@ export class Playground {
 
   constructor(op: Opcode) {
     this.#example = exampleFor(op)!;
+    const results: Record<string, string | null> = proposalResults.results;
+    this.#proposal =
+      op.id in results
+        ? { name: proposal(op.proposal)?.name ?? '', result: results[op.id] ?? undefined }
+        : null;
     const root = document.createElement('section');
     root.className = 'example-shell';
-    root.dataset['runnable'] = String(this.#example.starterComplete);
     root.innerHTML = `
       <div class="example-heading">
-        <h4>Example${
-          this.#example.starterComplete
-            ? ''
-            : ` <span class="example-status">${
-                this.#example.unsupportedKind === 'future' ? 'Future syntax' : 'Needs context'
-              }</span>`
-        }</h4>
+        <h4>Example${this.#proposal ? ' <span class="example-status">Proposal</span>' : ''}</h4>
         <button type="button" class="icon-button example-expand" aria-pressed="false"
           aria-label="Expand example" title="Expand example">
           <svg viewBox="0 0 24 24" aria-hidden="true" width="17" height="17">
@@ -170,7 +164,9 @@ export class Playground {
           </svg>
         </button>
       </div>
-      <p class="example-note" id="example-note">${escapeHtml(this.#example.note)}</p>
+      <p class="example-note" id="example-note"${this.#example.note ? '' : ' hidden'}>${escapeHtml(
+        this.#example.note ?? '',
+      )}</p>
       <div class="example-workspace">
         <div class="example-editor-pane">
           <label class="example-label" for="wat-editor">WAT</label>
@@ -183,13 +179,7 @@ export class Playground {
         </div>
         <div class="example-output-pane">
           <span class="example-label">Result</span>
-          <div class="example-output" role="status" aria-live="polite">
-            ${this.#example.starterComplete
-              ? 'Run the example to compile and execute it.'
-              : `${
-                  this.#example.unsupportedKind === 'future' ? 'Future syntax' : 'Known invalid here'
-                } — Run shows the expected compiler error.`}
-          </div>
+          <div class="example-output" role="status" aria-live="polite">${this.#prompt}</div>
         </div>
       </div>`;
 
@@ -202,9 +192,7 @@ export class Playground {
     this.#run.addEventListener('click', () => void this.#execute());
     root.querySelector('.example-reset')?.addEventListener('click', () => {
       this.#editor.value = this.#example.source;
-      this.#output.textContent = this.#example.starterComplete
-        ? 'Run the example to compile and execute it.'
-        : `${this.#example.unsupportedKind === 'future' ? 'Future syntax' : 'Known invalid here'} — Run shows the expected compiler error.`;
+      this.#output.textContent = this.#prompt;
     });
     this.#expand.addEventListener('click', () => this.toggleExpanded());
     this.#editor.addEventListener('keydown', (event) => {
@@ -218,6 +206,12 @@ export class Playground {
         this.#editor.setRangeText('  ', start, this.#editor.selectionEnd, 'end');
       }
     });
+  }
+
+  get #prompt(): string {
+    return this.#proposal
+      ? 'Run compiles the example. It also runs if this browser supports the proposal.'
+      : 'Run the example to see its result.';
   }
 
   get element(): HTMLElement {
@@ -247,41 +241,52 @@ export class Playground {
     this.#running = true;
     this.#run.disabled = true;
     this.#run.textContent = 'Running…';
-    this.#output.innerHTML = '<span class="example-progress">Compiling WAT…</span>';
-    const started = performance.now();
-
+    this.#output.innerHTML = '<span class="example-progress">Running…</span>';
+    const { compiler, shape, unsigned } = this.#example;
+    const source = this.#editor.value;
     try {
-      const bytes = await compiler.compile(this.#editor.value);
-      const wasmModule = await WebAssembly.compile(bytes.buffer as ArrayBuffer);
-      const instance = await WebAssembly.instantiate(wasmModule, {});
-      const before = snapshot(instance.exports);
-      const run = instance.exports['run'];
-      let value: unknown;
-      if (typeof run === 'function') {
-        const arity = run.length;
-        value = run(...Array.from({ length: arity }, () => 42));
-      }
-      const after = snapshot(instance.exports);
-      const elapsed = performance.now() - started;
-      const states = stateRows(before, after);
-      this.#output.innerHTML =
-        `<strong class="example-value">${escapeHtml(
-          typeof run === 'function' ? printable(value) : 'compiled',
-        )}</strong>` +
-        (states ? `<div class="example-state">${states}</div>` : '') +
-        `<p class="example-meta">${bytes.byteLength} bytes · ${elapsed.toFixed(1)} ms` +
-        (typeof run === 'function' ? '' : ' · no <code>run</code> export') +
-        `</p>`;
+      const result = await runner.run({ source, compiler, shape, unsigned });
+      this.#output.innerHTML = this.#describe(result, source === this.#example.source);
     } catch (error) {
-      this.#output.innerHTML =
-        `<strong class="example-error-title">${
-          this.#example.starterComplete ? 'Could not run' : 'Expected compiler error'
-        }</strong>` +
-        `<pre class="example-error">${escapeHtml(cleanError(error))}</pre>`;
+      this.#output.innerHTML = `<strong class="example-error-title">${escapeHtml(
+        error instanceof Error ? error.message : String(error),
+      )}</strong>`;
     } finally {
       this.#running = false;
       this.#run.disabled = false;
       this.#run.textContent = 'Run';
     }
+  }
+
+  #describe(result: RunResult, unedited: boolean): string {
+    if (result.status === 'invalid') return block('Could not compile', 'error', result.message);
+
+    const size = `<p class="example-meta">Module size: ${result.size} bytes</p>`;
+    if (result.status === 'rejected') {
+      if (!this.#proposal) return block('Rejected by this browser', 'error', result.message) + size;
+      const expected =
+        unedited && this.#proposal.result !== undefined
+          ? `<p class="example-expected">Result with the proposal enabled: <code>${escapeHtml(
+              this.#proposal.result,
+            )}</code></p>`
+          : '';
+      return (
+        block(
+          `This browser does not support the proposal “${this.#proposal.name}”`,
+          'notice',
+          result.message,
+          expected,
+        ) + size
+      );
+    }
+
+    const states = stateRows(result.before, result.after);
+    const state = states ? `<div class="example-state">${states}</div>` : '';
+    if (result.status === 'trapped') return block('Trapped', 'error', result.message) + state + size;
+    if (result.value === null) {
+      return `<strong class="example-value">Compiled</strong><p class="example-meta">Export a function named <code>run</code> to see a result.</p>${size}`;
+    }
+    const type = result.shape ? `<span class="example-type">${result.shape}</span>` : '';
+    return `<strong class="example-value">${type}${escapeHtml(result.value)}</strong>${state}${size}`;
   }
 }

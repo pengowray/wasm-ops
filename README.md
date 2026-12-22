@@ -19,7 +19,11 @@ src/model/       the typed opcode model, name decomposition, categories, the
 src/render/      HTML generation, used by both the build and the client
 src/client/      browser behaviour: rearranging, highlighting, detail panel,
                  navigation map, editable WAT examples
+src/examples/    the WAT example for each instruction
+src/wat/         compiling and running an example, in the browser or in Node
 src/build/       the static site generator
+compiler/        the WAT compiler: a small Rust wrapper around wasm-tools, and
+                 the .wasm file built from it
 scripts/         extraction from the old page, verification, dev server
 ```
 
@@ -35,7 +39,7 @@ npm install
 npm run build     # generate dist/
 npm run serve     # preview it at http://localhost:10303
 npm run verify    # check the data
-npm run verify:examples # run supported examples and verify unsupported ones fail clearly
+npm run verify:examples # compile every WAT example, and run those that Node supports
 npm run audit     # compare the data with wabt's opcode table; fails on unexplained differences
 npm run typecheck
 ```
@@ -60,6 +64,35 @@ into `data/`. It emits the pre-2026 shape, which the loader no longer reads, so
 it now refuses without `--force`; the parsing is kept as the record of how the
 conversion was done.
 
+## WAT examples
+
+Every named instruction has an example that can be edited and run. Those for
+control flow, memory, references and proposals are written by hand; those for
+numeric and vector instructions are built from the stack signature, with
+operands chosen in `src/examples/numeric.ts`.
+
+Examples are compiled by `compiler/wat-compiler.wasm`. The file is committed, so
+only changing the compiler needs Rust:
+
+```bash
+./compiler/build.sh   # needs the wasm32-unknown-unknown target
+```
+
+wasm-tools has no half-precision or stringref instructions, so the examples for
+those two proposals are compiled by [watr](https://www.npmjs.com/package/watr).
+
+Browsers do not run examples for unfinished proposals by default. The playground
+shows the result that was recorded for them in
+`src/examples/proposal-results.json`. To record it again, after changing one of
+those examples or when a new version of Chrome enables a proposal:
+
+```bash
+CHROME=/path/to/chrome npm run record:proposals
+```
+
+Some examples have no recorded result, because Chrome does not implement the
+instruction even with its flags for proposals.
+
 ## Verification
 
 `npm run verify` checks that:
@@ -72,7 +105,11 @@ conversion was done.
 - every immediate names a kind the renderer knows
 - no visible text has been lost relative to the original page
 
-The last check compares against `data/.legacy-help.json`, a snapshot of the old
+`npm run verify:examples` compiles every example, checks that the module contains
+the bytes that the chart lists for the instruction, and runs the examples that
+do not need a proposal.
+
+The last check of `npm run verify` compares against `data/.legacy-help.json`, a snapshot of the old
 page's help fragments. It is a migration safety net: once the opcode data has
 been revised on its own terms the comparison stops being meaningful, and the
 snapshot along with that check should be dropped.
@@ -80,7 +117,9 @@ snapshot along with that check should be dropped.
 ## Publishing
 
 Pushing to `main` builds the site and deploys it to GitHub Pages via
-`.github/workflows/pages.yml`. Nothing generated is committed.
+`.github/workflows/pages.yml`. `compiler/wat-compiler.wasm` and
+`src/examples/proposal-results.json` are the only generated files that are
+committed.
 
 `docs/` holds the previous hand-written version. The build copies it to `/old/`
 on the site and takes the custom domain from `docs/CNAME`, so keep the folder.
