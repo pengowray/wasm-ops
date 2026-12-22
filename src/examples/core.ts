@@ -44,7 +44,7 @@ const EXAMPLES: Record<string, CoreExample> = {
       '  unreachable',
       'end',
     ],
-    note: 'The branch to $done jumps to the end of the block and takes the 42 with it.',
+    note: 'The branch to $done jumps to the end of the block. The 42 becomes the result of the block.',
   },
   loop: {
     body: [
@@ -125,7 +125,7 @@ const EXAMPLES: Record<string, CoreExample> = {
   return_call: {
     body: ['return_call $answer'],
     declarations: '  (func $answer (result i32) i32.const 42)',
-    note: 'A tail call. The 42 that the function returns goes directly to the caller.',
+    note: 'A tail call: $answer replaces run on the call stack, and its result, 42, is returned to the caller of run.',
   },
   return_call_indirect: {
     body: ['i32.const 0', 'return_call_indirect (type $answer-type)'],
@@ -134,7 +134,7 @@ const EXAMPLES: Record<string, CoreExample> = {
       '  (table 1 funcref)\n' +
       '  (func $answer (type $answer-type) i32.const 42)\n' +
       '  (elem (i32.const 0) func $answer)',
-    note: 'A tail call to the function at index 0 of the table. The 42 that it returns goes directly to the caller.',
+    note: 'A tail call to the function at index 0 of the table. It replaces run on the call stack, and its result, 42, is returned to the caller of run.',
   },
   'global.get': {
     body: ['global.get $value'],
@@ -179,7 +179,7 @@ const EXAMPLES: Record<string, CoreExample> = {
   'data.drop': {
     body: ['data.drop $bytes', 'i32.const 1'],
     declarations: '  (data $bytes "\\2a")',
-    note: 'Discards the data segment, which memory.init can then no longer copy from. The result, 1, shows that execution continued.',
+    note: 'Discards the data segment. Copying from it with memory.init would then trap.',
   },
   'memory.copy': {
     body: [
@@ -267,7 +267,7 @@ const EXAMPLES: Record<string, CoreExample> = {
   'elem.drop': {
     body: ['elem.drop $source', 'i32.const 1'],
     declarations: '  (func $item)\n  (elem $source func $item)',
-    note: 'Discards the element segment, which table.init can then no longer copy from. The result, 1, shows that execution continued.',
+    note: 'Discards the element segment. Copying from it with table.init would then trap.',
   },
   'table.copy': {
     body: [
@@ -291,11 +291,12 @@ const EXAMPLES: Record<string, CoreExample> = {
       'atomic.fence',
       'i32.const 1',
     ],
-    note: 'The result, 1, shows that execution continued. A fence has no effect that one thread can see.',
+    note: 'Orders memory accesses between threads. This example has one thread, so the fence does not change the result.',
   },
   'ref.null': {
-    body: ['ref.null extern', 'ref.is_null'],
-    note: 'Creates a null reference, so ref.is_null returns 1.',
+    body: ['ref.null extern'],
+    results: ['externref'],
+    note: 'JavaScript receives a null externref as null.',
   },
   'ref.is_null': {
     body: ['ref.null extern', 'ref.is_null'],
@@ -304,7 +305,7 @@ const EXAMPLES: Record<string, CoreExample> = {
   'ref.func': {
     body: ['ref.func $item', 'ref.is_null'],
     declarations: '  (func $item)\n  (elem declare func $item)',
-    note: 'Creates a reference to $helper. It is not null, so ref.is_null returns 0.',
+    note: 'Creates a reference to $item. It is not null, so ref.is_null returns 0.',
   },
 };
 

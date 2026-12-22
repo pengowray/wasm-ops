@@ -75,8 +75,8 @@ const GC: Record<string, Example> = {
     note: 'Creates the array [7, 7, 7], then reads the element at index 2.',
   },
   '0xFB.7': {
-    source: func([NUMBERS], `i32.const 3   ;; length\narray.new_default $numbers\narray.len`),
-    note: 'Creates an array of three zeroes, then returns its length.',
+    source: func([NUMBERS], `i32.const 3   ;; length\narray.new_default $numbers\ni32.const 2   ;; index\narray.get $numbers`),
+    note: 'Creates an array of three elements with the default value, 0, then reads the element at index 2.',
   },
   '0xFB.8': {
     source: func(
@@ -341,7 +341,7 @@ const FUNCTION_REFERENCES: Record<string, Example> = {
       [ANSWER, ANSWER_FUNC, DECLARE_ANSWER],
       `ref.func $answer\nreturn_call_ref $answer-type`,
     ),
-    note: 'A tail call through a function reference. The 42 that the function returns goes directly to the caller.',
+    note: 'A tail call through a function reference. The function replaces run on the call stack, and its result, 42, is returned to the caller of run.',
   },
   '0xD4': {
     source: func(
@@ -411,7 +411,7 @@ const EXCEPTIONS: Record<string, Example> = {
          unreachable
        end`,
     ),
-    note: 'The inner try_table catches the exception with a reference to it. throw_ref throws the same exception again, and the outer try_table catches it with its value, 42.',
+    note: 'The inner try_table catches the exception and puts a reference to it on the stack. throw_ref throws that exception again, and the outer try_table receives its value, 42.',
   },
   '0x1F': {
     source: func(
@@ -489,7 +489,7 @@ const EXCEPTIONS: Record<string, Example> = {
          i32.const -1
        end`,
     ),
-    note: 'catch_all handles any exception but does not receive its value, so the handler returns -1.',
+    note: 'catch_all handles any exception but does not receive its value. This handler returns -1.',
   },
 };
 
@@ -540,7 +540,7 @@ const CUSTOM_DESCRIPTORS: Record<string, Example> = {
        ref.cast_desc_eq (ref $point)
        struct.get $point $x`,
     ),
-    note: 'The point’s descriptor is the one in $info, so the cast succeeds and x is 42. Any other descriptor would trap.',
+    note: 'The point’s descriptor is the one in $info, so the cast succeeds and x is 42. With any other descriptor, the instruction would trap.',
   },
   '0xFB.36': {
     source: func(
@@ -653,7 +653,7 @@ const STACK_SWITCHING: Record<string, Example> = {
          i32.const -1
        end`,
     ),
-    note: 'Resumes the continuation by throwing an exception inside it. The generator does not catch the exception, so it reaches the try_table with its value, 42.',
+    note: 'Resumes the continuation by throwing an exception inside it. The generator does not catch the exception, so the try_table catches it and receives the value, 42.',
   },
   '0xE5': {
     source: func(
@@ -678,7 +678,7 @@ const STACK_SWITCHING: Record<string, Example> = {
          i32.const -1
        end`,
     ),
-    note: 'Catches an exception, then throws the same exception inside the continuation. The generator does not catch it, so it reaches the second try_table with its value, 42.',
+    note: 'Catches an exception, then throws the same exception inside the continuation. The generator does not catch the exception, so the second try_table catches it and receives the value, 42.',
   },
   '0xE6': {
     source: func(

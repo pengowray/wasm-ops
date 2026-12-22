@@ -17,7 +17,7 @@ export const RMW: Record<string, { before: number; operands: number[]; note: str
   cmpxchg: {
     before: 40,
     operands: [40, 42],
-    note: 'The value is 40, which matches the first operand, so it is replaced with 42.',
+    note: 'The value is 40, which matches the expected value, so it is replaced with 42.',
   },
 };
 
@@ -139,7 +139,10 @@ export function sharedExample(name: string): Example | undefined {
   return example(
     rmw.before,
     [
-      ...rmw.operands.flatMap((value) => [`i32.const ${value}`, ...wrapped]),
+      ...rmw.operands.flatMap((value, i) => [
+        `i32.const ${value}${operation === 'cmpxchg' ? `   ;; ${i ? 'replacement' : 'expected value'}` : ''}`,
+        ...wrapped,
+      ]),
       instruction,
       ...unwrapped,
       ...read,

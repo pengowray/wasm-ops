@@ -111,7 +111,7 @@ i32.const 4   ;; end offset
 stringview_wtf8.slice`,
       'stringref',
     ),
-    note: 'Creates a WTF-8 view of the string, then uses the view to get bytes 1 to 3.',
+    note: 'Creates a WTF-8 view of the string, then uses the view to get the bytes from offset 1 up to, but not including, offset 4.',
   },
   'stringview_wtf8.advance': {
     source: func(
@@ -122,7 +122,7 @@ i32.const 0   ;; start offset
 i32.const 2   ;; maximum number of bytes
 stringview_wtf8.advance`,
     ),
-    note: 'The string is "héllo". Offset 2 is in the middle of the two-byte "é", so the result is 1, where the "é" starts.',
+    note: 'The string is "héllo". Advancing 2 bytes from offset 0 would end inside the two-byte "é", so the result is 1, where the "é" starts.',
   },
   'stringview_wtf8.slice': {
     source: func(
@@ -134,7 +134,7 @@ i32.const 4   ;; end offset
 stringview_wtf8.slice`,
       'stringref',
     ),
-    note: 'Gets bytes 1 to 3 as a new string.',
+    note: 'Gets the bytes from offset 1 up to, but not including, offset 4 as a new string.',
   },
   'string.as_wtf16': {
     source: func([], `${HELLO}\nstring.as_wtf16\nstringview_wtf16.length`),
@@ -173,7 +173,7 @@ i32.const 4   ;; end index
 stringview_wtf16.slice`,
       'stringref',
     ),
-    note: 'Gets code units 1 to 3 as a new string.',
+    note: 'Gets the code units from index 1 up to, but not including, index 4 as a new string.',
   },
   'string.as_iter': {
     source: func([], `${HELLO}\nstring.as_iter\nstringview_iter.next`),
@@ -204,7 +204,7 @@ local.get $iterator
 i32.const 2   ;; code points to go back
 stringview_iter.rewind`,
     ),
-    note: 'The iterator advances by 3, then goes back by 2.',
+    note: 'The iterator advances by 3 code points, then goes back by 2. The result is the number of code points that it went back.',
   },
   'stringview_iter.slice': {
     source: func(

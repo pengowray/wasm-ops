@@ -93,10 +93,10 @@ const NOTES: [RegExp, string][] = [
   [/i\d\d\.popcnt/, 'In binary, 22 is 10110, which contains three 1 bits.'],
   [/i\d\d\.clz/, 'In binary, 16 is 10000. The result is the number of 0 bits above the 1.'],
   [/i\d\d\.ctz/, 'In binary, 16 is 10000. The result is the number of 0 bits below the 1.'],
-  [/i32\.rotl/, 'In hexadecimal, the result is 0x34567812. The two digits that left the high end came back at the low end.'],
-  [/i32\.rotr/, 'In hexadecimal, the result is 0x78123456. The two digits that left the low end came back at the high end.'],
-  [/i64\.rotl/, 'In hexadecimal, the result is 0x23456789ABCDEF01. The two digits that left the high end came back at the low end.'],
-  [/i64\.rotr/, 'In hexadecimal, the result is 0xEF0123456789ABCD. The two digits that left the low end came back at the high end.'],
+  [/i32\.rotl/, 'In hexadecimal, the result is 0x34567812. The first two digits, 12, moved to the end.'],
+  [/i32\.rotr/, 'In hexadecimal, the result is 0x78123456. The last two digits, 78, moved to the start.'],
+  [/i64\.rotl/, 'In hexadecimal, the result is 0x23456789ABCDEF01. The first two digits, 01, moved to the end.'],
+  [/i64\.rotr/, 'In hexadecimal, the result is 0xEF0123456789ABCD. The last two digits, EF, moved to the start. The result is shown as a signed number, so it is negative.'],
   [/i32\.reinterpret_f32/, 'In hexadecimal, the result is 0x3F800000, the bits of the f32 value 1.'],
   [/i64\.reinterpret_f64/, 'In hexadecimal, the result is 0x3FF0000000000000, the bits of the f64 value 1.'],
   [/f32\.reinterpret_i32/, '0x3F800000 is the bits of the f32 value 1.'],
@@ -112,7 +112,8 @@ const NOTES: [RegExp, string][] = [
   [/i64\.extend32_s/, 'The low 32 bits are 0xFFFFFFFE, which is -2 as a signed number.'],
   [/i\d\d\.trunc_sat_f\d\d_s/, 'The operand is too large for the result type, so the result is the largest signed value.'],
   [/i\d\d\.trunc_sat_f\d\d_u/, 'An unsigned result cannot be negative, so the result is 0.'],
-  [/(f32\.convert_i\d\d|f64\.convert_i64)_u/, 'As an unsigned number, -1 is the largest value of its type. The closest floating-point number is 1 higher.'],
+  [/f32\.convert_i32_u/, 'As an unsigned number, -1 is 4294967295, the largest i32. The closest f32 is 1 higher.'],
+  [/f\d\d\.convert_i64_u/, 'As an unsigned number, -1 is the largest i64. The closest floating-point number is 2 to the power of 64, which JavaScript shows as 18446744073709552000.'],
   [/f\d\d\.convert_i\d\d_u/, 'As an unsigned number, -1 is the largest value of its type.'],
   [/f(32\.demote_f64|64\.promote_f32)/, '0.1 has no exact binary representation, so the f32 and f64 values differ slightly.'],
   [/i64\.add128/, 'Each 128-bit number is a low half, then a high half. The low halves overflow, which adds 1 to the high half of the result.'],
@@ -166,7 +167,7 @@ const VECTORS: [RegExp, VectorOperands][] = [
   [/narrow_i32x4_[su]/, [[1, -1, 70000, -70000], [2, -2, 80000, -80000]]],
   [/extend_(low|high)_.*/, [ALTERNATING]],
   [/extmul_(low|high)_.*/, [ALTERNATING, [10]]],
-  [/extadd_pairwise_.*/, [[10, 1, -20, 2]]],
+  [/extadd_pairwise_.*/, [[100, 100, -100, -50]]],
   [/(relaxed_)?dot_.*/, [COUNT, [10, 100], [1000]]],
   [/(relaxed_)?q15mulr(_sat)?_s/, [[16384, -16384, 8192, 100], [16384, 16384, 8192, 100]]],
   [/swizzle/, [upTo(16, (n) => n + 9), upTo(16, (n) => (n === 16 ? 255 : 16 - n))]],
@@ -194,15 +195,16 @@ const VECTOR_NOTES: [RegExp, string][] = [
   [/bitmask/, 'Each bit of the result is the sign bit of one lane. Lane 0 is the lowest bit.'],
   [/narrow_.*/, 'Values outside the range of the narrower type become the nearest value in the range. The lanes of the first operand come first.'],
   [/swizzle/, 'The second operand contains the index of the byte to put in each lane. The last index is out of range, so the last lane is 0.'],
-  [/relaxed_swizzle/, 'The second operand contains the index of the byte to put in each lane.'],
+  [/relaxed_swizzle/, 'The second operand contains the index of the byte to put in each lane. For an index of 16 or more, the result can depend on the processor.'],
   [/shuffle/, 'Indices 0 to 15 select bytes from the first operand, and 16 to 31 from the second.'],
   [/(bitselect|relaxed_laneselect)/, 'The third operand is the mask. Where it is -1 (all bits set), the result is from the first operand. Where it is 0, the result is from the second.'],
   [/(relaxed_)?q15mulr(_sat)?_s/, 'The lanes are fractions in units of 1/32768, so 16384 is 0.5 and the first result, 8192, is 0.25.'],
   [/trunc_sat_.*/, 'Values outside the range of the result type become the nearest value in the range, and NaN becomes 0.'],
+  [/convert_(low_)?i\d\dx\d_u/, 'The negative operands are large positive numbers when read as unsigned.'],
   [/dot_i16x8_s/, 'Multiplies the lanes, then adds each pair of products: 1×10 + 2×100 = 210.'],
   [/relaxed_dot_i8x16_i7x16_s/, 'Multiplies the lanes, then adds each pair of products: 1×10 + 2×100 = 210.'],
   [/relaxed_dot_i8x16_i7x16_add_s/, 'Multiplies the lanes, adds each group of four products, then adds the third operand.'],
-  [/extadd_pairwise_.*/, 'Adds each pair of neighbouring lanes.'],
+  [/extadd_pairwise_.*/, 'Adds each pair of neighbouring lanes. The result has half as many lanes, each twice as wide.'],
   [/avgr_u/, 'Averages that end in .5 are rounded up.'],
   [/nearest/, 'Values halfway between two integers round to the even one.'],
 ];
@@ -307,7 +309,13 @@ function memoryExample(name: string, inputs: string[], outputs: string[]): Examp
     const type = inputs[1]!;
     return example(
       [memory, data('i8', [before])],
-      [address, ...operands.map((value) => `${type}.const ${value}`), name],
+      [
+        address,
+        ...(rmw[1] === 'cmpxchg'
+          ? [`${type}.const 40   ;; expected value`, `${type}.const 42   ;; replacement`]
+          : operands.map((value) => `${type}.const ${value}`)),
+        name,
+      ],
       `${note} The result is the value before the change.`,
     );
   }
@@ -315,10 +323,10 @@ function memoryExample(name: string, inputs: string[], outputs: string[]): Examp
   const lane = /(load|store)(\d+)_lane$/.exec(name);
   if (lane) {
     const shape = `i${lane[2]}x${128 / Number(lane[2])}` as Shape;
-    const body = [address, vector(shape, upTo(16, (n) => n * 10)), `${name} 1`];
+    const body = [address, vector(shape, upTo(16, (n) => n)), `${name} 1`];
     return lane[1] === 'load'
       ? example([memory, data(`i${lane[2]}` as 'i8', [-1])], body, 'Replaces lane 1 with the value from memory, -1.')
-      : example([memory], body, 'Writes only lane 1, which is 20.');
+      : example([memory], body, 'Writes only lane 1, which is 2.');
   }
 
   if (name.includes('store')) {
@@ -363,7 +371,7 @@ const CONSTANTS: Record<string, Example> = {
   },
   'f64.const': { source: func([], 'f64.const 0.1', 'f64') },
   'v128.const': { source: func([], 'v128.const i32x4 1 2 3 4', 'v128'), shape: 'i32x4' },
-  pause: { source: func([], 'pause\ni32.const 1'), note: 'The result, 1, shows that execution continued.' },
+  pause: { source: func([], 'pause\ni32.const 1'), note: 'Tells the processor that the thread is waiting in a loop. It does not change the result.' },
 };
 
 export function numericExample(op: Opcode): Example | undefined {

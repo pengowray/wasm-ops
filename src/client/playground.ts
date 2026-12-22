@@ -9,12 +9,13 @@ const TIME_LIMIT_SECONDS = 5;
 type WorkerMessage =
   | { type: 'ready' }
   | { type: 'failed'; message: string }
-  | { type: 'result'; result: RunResult };
+  | { type: 'result'; id: number; result: RunResult };
 
 /** Runs examples in a worker, which is replaced if an example does not finish. */
 class Runner {
   #worker: Worker | null = null;
   #ready: Promise<void> | null = null;
+  #lastId = 0;
 
   #start(): { worker: Worker; ready: Promise<void> } {
     if (this.#worker && this.#ready) return { worker: this.#worker, ready: this.#ready };
@@ -46,23 +47,25 @@ class Runner {
   async run(request: RunRequest): Promise<RunResult> {
     const { worker, ready } = this.#start();
     await ready;
+    // Two runs can be waiting at once, if another instruction was opened.
+    const id = ++this.#lastId;
     return new Promise((resolve, reject) => {
       const done = () => {
         clearTimeout(timer);
         worker.removeEventListener('message', receive);
       };
       const receive = ({ data }: MessageEvent<WorkerMessage>) => {
-        if (data.type !== 'result') return;
+        if (data.type !== 'result' || data.id !== id) return;
         done();
         resolve(data.result);
       };
       const timer = setTimeout(() => {
         done();
         this.#stop();
-        reject(new Error(`Stopped: still running after ${TIME_LIMIT_SECONDS} seconds.`));
+        reject(new Error(`Stopped after ${TIME_LIMIT_SECONDS} seconds: the function did not finish`));
       }, TIME_LIMIT_SECONDS * 1000);
       worker.addEventListener('message', receive);
-      worker.postMessage(request);
+      worker.postMessage({ id, request });
     });
   }
 }
@@ -222,7 +225,7 @@ export class Playground {
 
   get #prompt(): string {
     return this.#proposal
-      ? 'Run the example to see its result. This browser may not support the proposal yet.'
+      ? `This example needs the ${this.#proposal.name} proposal. In a browser without it, the example compiles but does not run.`
       : 'Run the example to see its result.';
   }
 
@@ -275,16 +278,18 @@ export class Playground {
 
     const size = `<p class="example-meta">Module size: ${result.size} bytes</p>`;
     if (result.status === 'rejected') {
-      if (!this.#proposal) return block('Rejected by this browser', 'error', result.message) + size;
+      // watr does not check types, so an edited module can be at fault.
+      const unsupported = unedited || this.#example.compiler !== 'watr';
+      if (!this.#proposal || !unsupported) return block('This browser rejected the compiled module', 'error', result.message) + size;
       const expected =
         unedited && this.#proposal.result !== undefined
-          ? `<p class="example-expected">Result in ${RECORDED_IN} with the proposal enabled: <code>${escapeHtml(
+          ? `<p class="example-expected">Expected result: <code>${escapeHtml(
               this.#proposal.result,
-            )}</code></p>`
+            )}</code> (from ${RECORDED_IN} with the proposal enabled)</p>`
           : '';
       return (
         block(
-          `This browser does not support the proposal “${this.#proposal.name}”`,
+          `This browser does not support the ${this.#proposal.name} proposal`,
           'notice',
           result.message,
           expected,

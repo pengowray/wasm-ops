@@ -21,7 +21,8 @@ compiler.then(
   (error: unknown) => self.postMessage({ type: 'failed', message: String(error) }),
 );
 
-self.addEventListener('message', async (event: MessageEvent<RunRequest>) => {
+self.addEventListener('message', async (event: MessageEvent<{ id: number; request: RunRequest }>) => {
   const compile = await compiler;
-  self.postMessage({ type: 'result', result: await runExample(compile, event.data) });
+  const { id, request } = event.data;
+  self.postMessage({ type: 'result', id, result: await runExample(compile, request) });
 });
