@@ -98,7 +98,7 @@ export function sharedExample(name: string): Example | undefined {
   const operation = match[2]!;
   const wrapped = family.wrap ? [family.wrap] : [];
   const unwrapped = family.unwrap ? [family.unwrap] : [];
-  const comment = `;; Real code would share this ${family.noun} with another worker or thread.`;
+  const comment = `;; Real code would share this ${family.noun}\n;; with another worker or thread.`;
   const instruction = `${name} seqcst ${family.immediate}`;
 
   const example = (before: number, body: string[], note: string, results = 'i32'): Example => {

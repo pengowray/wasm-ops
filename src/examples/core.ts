@@ -261,7 +261,8 @@ const EXAMPLES: Record<string, CoreExample> = {
   },
   'atomic.fence': {
     body: [
-      ';; Real code would coordinate with another worker or thread.',
+      ';; Real code would coordinate',
+      ';; with another worker or thread.',
       'atomic.fence',
       'i32.const 1',
     ],

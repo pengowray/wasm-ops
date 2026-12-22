@@ -270,7 +270,7 @@ function memoryExample(name: string, inputs: string[], outputs: string[]): Examp
   const atomic = name.includes('atomic');
   const memory = atomic ? SHARED_MEMORY : MEMORY;
   const comment = atomic
-    ? [';; Real code would share this memory with another worker or thread.']
+    ? [';; Real code would share this memory', ';; with another worker or thread.']
     : [];
   const address = 'i32.const 0   ;; address';
   const result = outputs.join(' ');

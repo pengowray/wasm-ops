@@ -171,7 +171,10 @@ export class Playground {
         <div class="example-editor-pane">
           <label class="example-label" for="wat-editor">WAT</label>
           <textarea id="wat-editor" class="wat-editor" spellcheck="false" autocapitalize="off"
-            autocomplete="off" aria-describedby="example-note">${escapeHtml(this.#example.source)}</textarea>
+            autocomplete="off" rows="${
+              // One more than the source, because a horizontal scrollbar covers a line.
+              this.#example.source.split('\n').length + 1
+            }" aria-describedby="example-note">${escapeHtml(this.#example.source)}</textarea>
           <div class="example-actions">
             <button type="button" class="example-run">Run</button>
             <button type="button" class="ghost example-reset">Reset</button>
