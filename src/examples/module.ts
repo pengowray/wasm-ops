@@ -17,6 +17,16 @@ export interface Example {
   instruction?: string;
 }
 
+/** Puts each instruction of a one-line function on its own line. */
+function layOut(declaration: string): string[] {
+  const match = /^(\(func(?: \$\S+)?(?: \((?:type|param|result|local)[^()]*(?:\([^()]*\))*[^()]*\))*) ([a-z].*)\)$/.exec(
+    declaration,
+  );
+  if (!match) return declaration.split('\n');
+  // An operand starts with a digit, $ or ( and an instruction with a letter.
+  return [match[1]!, ...match[2]!.split(/ (?=[a-z])/).map((line) => `  ${line}`), ')'];
+}
+
 /**
  * A module with the declarations and one exported function, `run`.
  *
@@ -31,7 +41,7 @@ export function func(declarations: string[], body: string, result = 'i32'): stri
   const results = result ? ` (result ${result})` : '';
   return [
     '(module',
-    ...declarations.map((declaration) => `  ${declaration}`),
+    ...declarations.flatMap(layOut).map((line) => `  ${line}`),
     ...(declarations.length ? [''] : []),
     `  (func (export "run")${results}`,
     ...lines.map((line) => `    ${line}`),

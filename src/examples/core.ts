@@ -300,7 +300,7 @@ export function coreExample(name: string): Example | undefined {
   const { body, results = ['i32'], declarations, note } = example;
   return {
     source: func(
-      declarations ? [declarations.trim()] : [],
+      declarations ? declarations.split('\n').map((line) => line.replace(/^  /, '')) : [],
       body.join('\n'),
       results.join(' '),
     ),
