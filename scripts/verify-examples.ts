@@ -72,9 +72,9 @@ async function main(): Promise<void> {
       else fail(`compiles, but does not run. ${result.message}`);
       continue;
     }
-    if (result.status === 'trapped') {
+    if (result.status === 'failed') {
       if (op.name === 'unreachable') ran++;
-      else fail(`traps. ${result.message}`);
+      else fail(`does not finish. ${result.message}`);
       continue;
     }
     ran++;

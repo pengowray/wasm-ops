@@ -2,7 +2,7 @@ import type { Opcode } from '../model/types.ts';
 import { proposal } from '../model/proposals.ts';
 import { exampleFor, type Example } from '../examples/index.ts';
 import proposalResults from '../examples/proposal-results.json' with { type: 'json' };
-import type { RunRequest, RunResult, Snapshot } from '../wat/run.ts';
+import type { FailureReason, RunRequest, RunResult, Snapshot } from '../wat/run.ts';
 
 const TIME_LIMIT_SECONDS = 5;
 
@@ -69,6 +69,15 @@ class Runner {
 
 const runner = new Runner();
 
+const FAILURE_TITLES: Record<FailureReason, string> = {
+  trap: 'Trapped',
+  exception: 'Uncaught exception',
+  error: 'Could not run',
+};
+
+/** For example `Chrome 156`. */
+const RECORDED_IN = `Chrome ${/\d+/.exec(proposalResults.browser)?.[0]}`;
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -104,7 +113,7 @@ function stateRow(label: string, before: string, after: string): string {
 function stateRows(before: Snapshot, after: Snapshot): string {
   const rows: string[] = [];
   if (before.memory && after.memory) {
-    rows.push(stateRow('Memory 0–15', hex(before.memory), hex(after.memory, before.memory)));
+    rows.push(stateRow('Memory bytes 0–15 (hexadecimal)', hex(before.memory), hex(after.memory, before.memory)));
   }
   for (const name of new Set([...Object.keys(before.globals), ...Object.keys(after.globals)])) {
     rows.push(
@@ -130,7 +139,7 @@ function stateRows(before: Snapshot, after: Snapshot): string {
 function block(title: string, kind: 'error' | 'notice', message: string, body = ''): string {
   return (
     `<strong class="example-${kind}-title">${escapeHtml(title)}</strong>${body}` +
-    `<pre class="example-error">${escapeHtml(message)}</pre>`
+    (message ? `<pre class="example-error">${escapeHtml(message)}</pre>` : '')
   );
 }
 
@@ -213,7 +222,7 @@ export class Playground {
 
   get #prompt(): string {
     return this.#proposal
-      ? 'Run compiles the example. It also runs if this browser supports the proposal.'
+      ? 'Run the example to see its result. This browser may not support the proposal yet.'
       : 'Run the example to see its result.';
   }
 
@@ -269,7 +278,7 @@ export class Playground {
       if (!this.#proposal) return block('Rejected by this browser', 'error', result.message) + size;
       const expected =
         unedited && this.#proposal.result !== undefined
-          ? `<p class="example-expected">Result with the proposal enabled: <code>${escapeHtml(
+          ? `<p class="example-expected">Result in ${RECORDED_IN} with the proposal enabled: <code>${escapeHtml(
               this.#proposal.result,
             )}</code></p>`
           : '';
@@ -285,7 +294,9 @@ export class Playground {
 
     const states = stateRows(result.before, result.after);
     const state = states ? `<div class="example-state">${states}</div>` : '';
-    if (result.status === 'trapped') return block('Trapped', 'error', result.message) + state + size;
+    if (result.status === 'failed') {
+      return block(FAILURE_TITLES[result.reason], 'error', result.message) + state + size;
+    }
     if (result.value === null) {
       return `<strong class="example-value">Compiled</strong><p class="example-meta">Export a function named <code>run</code> to see a result.</p>${size}`;
     }

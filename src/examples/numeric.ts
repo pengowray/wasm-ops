@@ -328,7 +328,11 @@ function memoryExample(name: string, inputs: string[], outputs: string[]): Examp
         ? vector('i8x16', COUNT)
         : `${type}.const ${type === 'i32' ? '0x12345678' : type === 'i64' ? '0x1122334455667788' : '1.5'}`;
     const bits = /store(\d+)$/.exec(name)?.[1];
-    return example([memory], [address, value, name], bits && `Writes only the low ${bits} bits of the value.`);
+    return example([memory], [address, value, name], bits
+      ? `Writes only the low ${bits} bits of the value.`
+      : type.startsWith('i')
+        ? 'The lowest byte of the value goes at the lowest address.'
+        : undefined);
   }
   return example([memory, loadData(name)], [address, name]);
 }

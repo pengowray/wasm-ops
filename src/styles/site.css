@@ -1903,7 +1903,7 @@ button.ghost:hover { color: var(--fg); border-color: var(--accent); }
 
 .state-name {
 	font-size: .75rem;
-	color: var(--fg-faint);
+	color: var(--fg-dim);
 }
 
 .state-snapshot {
@@ -1916,7 +1916,7 @@ button.ghost:hover { color: var(--fg); border-color: var(--accent); }
 .state-snapshot > span {
 	padding-top: .35rem;
 	font-size: .75rem;
-	color: var(--fg-faint);
+	color: var(--fg-dim);
 }
 
 .state-snapshot code {

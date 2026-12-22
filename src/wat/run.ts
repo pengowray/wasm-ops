@@ -19,6 +19,12 @@ export interface Snapshot {
   tables: Record<string, number>;
 }
 
+/**
+ * `error` is a failure outside the module's own code, such as a missing import
+ * or a parameter type that JavaScript cannot supply.
+ */
+export type FailureReason = 'trap' | 'exception' | 'error';
+
 export type RunResult =
   | {
       status: 'done';
@@ -34,8 +40,8 @@ export type RunResult =
   | { status: 'invalid'; message: string }
   /** The WAT compiled, but this engine does not accept the module. */
   | { status: 'rejected'; message: string; size: number }
-  /** The module started, then trapped or threw an exception. */
-  | { status: 'trapped'; message: string; before: Snapshot; after: Snapshot; size: number };
+  /** The module did not finish. */
+  | { status: 'failed'; reason: FailureReason; message: string; before: Snapshot; after: Snapshot; size: number };
 
 /**
  * JavaScript cannot receive a v128, but another module can. This one calls
@@ -103,6 +109,13 @@ function snapshot(exports: WebAssembly.Exports): Snapshot {
   return state;
 }
 
+function reasonFor(error: unknown): FailureReason {
+  if (error instanceof WebAssembly.RuntimeError) return 'trap';
+  // TypeScript's WebAssembly types do not include Exception.
+  const { Exception } = WebAssembly as unknown as { Exception?: new () => object };
+  return Exception && error instanceof Exception ? 'exception' : 'error';
+}
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export async function runExample(compile: Compile, request: RunRequest): Promise<RunResult> {
@@ -127,7 +140,8 @@ export async function runExample(compile: Compile, request: RunRequest): Promise
     instance = await WebAssembly.instantiate(module, {});
   } catch (error) {
     const empty: Snapshot = { globals: {}, tables: {} };
-    return { status: 'trapped', message: messageOf(error), before: empty, after: empty, size };
+    const message = messageOf(error).replace(/^WebAssembly\.\w+\(\): /, '');
+    return { status: 'failed', reason: reasonFor(error), message, before: empty, after: empty, size };
   }
 
   const before = snapshot(instance.exports);
@@ -156,7 +170,14 @@ export async function runExample(compile: Compile, request: RunRequest): Promise
     const value = format(run(...Array.from({ length: run.length }, () => 42)));
     return { status: 'done', value, before, after: snapshot(instance.exports), size };
   } catch (error) {
-    const message = messageOf(error) || 'uncaught exception';
-    return { status: 'trapped', message, before, after: snapshot(instance.exports), size };
+    return {
+      status: 'failed',
+      reason: reasonFor(error),
+      // A WebAssembly exception has no message.
+      message: reasonFor(error) === 'exception' ? '' : messageOf(error),
+      before,
+      after: snapshot(instance.exports),
+      size,
+    };
   }
 }
