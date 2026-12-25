@@ -6031,7 +6031,7 @@
         "mainop": "relaxed",
         "rest": "swizzle"
       },
-      "description": "<p>As <code>i8x16.swizzle</code>, except that an index outside 0 to 15 gives an implementation-defined result rather than 0.</p>",
+      "description": "<p>As <code>i8x16.swizzle</code>, except that the result for an index from 16 to 127 is implementation-defined: 0, or the lane at the index modulo 16. An index of 128 or more gives 0, as in <code>i8x16.swizzle</code>.</p>",
       "proposal": "relaxed-simd",
       "stack": {
         "html": "[v128 v128] → [v128]"
