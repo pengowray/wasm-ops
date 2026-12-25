@@ -85,8 +85,9 @@ export class NavMap {
       );
       // The cell may be filtered out of the current arrangement entirely.
       if (!cell) return;
-      cell.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      // The click first: opening the details can rearrange the page.
       cell.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      cell.scrollIntoView({ block: 'center', behavior: 'smooth' });
     });
   }
 

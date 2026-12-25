@@ -22,14 +22,21 @@ export class Panel {
   readonly #body: HTMLElement;
   readonly #details: HTMLElement;
   readonly #opcodes: Map<string, Opcode>;
+  readonly #chart: HTMLElement;
   #currentKey: string | null = null;
   #onClose: (() => void) | null = null;
   #playground: Playground | null = null;
 
-  constructor(panel: HTMLElement, details: HTMLElement, opcodes: Map<string, Opcode>) {
+  constructor(
+    panel: HTMLElement,
+    details: HTMLElement,
+    opcodes: Map<string, Opcode>,
+    chart: HTMLElement,
+  ) {
     this.#panel = panel;
     this.#details = details;
     this.#opcodes = opcodes;
+    this.#chart = chart;
     this.#body = panel.querySelector('.panel-body')!;
 
     panel.querySelector('.panel-close')?.addEventListener('click', () => this.close());
@@ -113,6 +120,36 @@ export class Panel {
     this.#onClose = handler;
   }
 
+  /**
+   * Shows or hides the panel without moving the chart up or down on screen.
+   *
+   * At some widths the map is hidden and the cells get smaller while the panel
+   * is open, so the rows above change height. The page is scrolled by the same
+   * amount. The fixed point is the selected cell, or the cell in the middle of
+   * the window if the selected one is off screen.
+   */
+  #setOpen(open: boolean, key: string | null): void {
+    const onScreen = (el: Element | null | undefined): el is Element => {
+      const box = el?.getBoundingClientRect();
+      return !!box && box.height > 0 && box.bottom > 0 && box.top < window.innerHeight;
+    };
+    const selected = key
+      ? this.#chart.querySelector(`.cell[data-key="${CSS.escape(key)}"]`)
+      : null;
+    const area = this.#chart.getBoundingClientRect();
+    const fixed = onScreen(selected)
+      ? selected
+      : document
+          .elementFromPoint(area.left + area.width / 3, window.innerHeight / 2)
+          ?.closest('.chart .cell');
+
+    const before = fixed?.getBoundingClientRect().top;
+    this.#panel.dataset['open'] = String(open);
+    if (fixed && before !== undefined) {
+      window.scrollBy(0, fixed.getBoundingClientRect().top - before);
+    }
+  }
+
   open(key: string): void {
     const op = this.#opcodes.get(key);
     if (!op) return;
@@ -147,7 +184,7 @@ export class Panel {
     this.#playground?.destroy();
     this.#playground = exampleFor(op) ? new Playground(op) : null;
     this.#body.replaceChildren(content, ...(this.#playground ? [this.#playground.element] : []));
-    this.#panel.dataset['open'] = 'true';
+    this.#setOpen(true, key);
     this.#currentKey = key;
     this.#panel.scrollTop = 0;
   }
@@ -156,7 +193,7 @@ export class Panel {
     this.#playground?.destroy();
     this.#playground = null;
     this.#panel.style.transform = '';
-    this.#panel.dataset['open'] = 'false';
+    this.#setOpen(false, this.#currentKey);
     this.#body.replaceChildren();
     this.#currentKey = null;
     this.#onClose?.();

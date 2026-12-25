@@ -69,7 +69,7 @@ function start(
   navMap?.observe();
 
   const highlighter = new Highlighter(mapEl ? [chart, mapEl] : [chart]);
-  const panel = new Panel(panelEl, detailsEl, byId);
+  const panel = new Panel(panelEl, detailsEl, byId, chart);
   panel.onClose(() => {
     highlighter.pin(null);
     history.replaceState(null, '', location.pathname + location.search);
@@ -783,6 +783,8 @@ function start(
     }
     panel.open(key);
     highlighter.pin(cell);
+    // Moves the page only if the details now cover the cell.
+    cell.scrollIntoView({ block: 'nearest' });
     history.replaceState(null, '', `#${key}`);
   });
 

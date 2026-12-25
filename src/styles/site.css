@@ -2026,6 +2026,71 @@ button.ghost:hover { color: var(--fg); border-color: var(--accent); }
 }
 
 /*
+ * Between a phone and a laptop there is no room for a panel beside the chart,
+ * so it opens along the bottom, as it does on a phone, with its text in
+ * columns. It used to cover the right-hand columns of the chart, and often the
+ * cell that had just been clicked.
+ */
+@media (min-width: 901px) and (max-width: 1219.98px) {
+	.panel {
+		top: auto;
+		bottom: 0;
+		left: 0;
+		width: 100%;
+		height: 42dvh;
+		/* The close button has the right-hand edge to itself. */
+		padding-right: 4rem;
+		border-left: 0;
+		border-top: 1px solid var(--rule);
+		box-shadow: 0 -12px 32px rgba(0, 0, 0, .18);
+	}
+	.panel-head { margin-right: -2.75rem; }
+	.panel-body { columns: 3 17rem; column-gap: 2rem; }
+	.panel-body h3, .panel-body h4 { break-after: avoid; }
+	.panel-body li, .panel-body .detail-encoding, .example-shell { break-inside: avoid; }
+	.example-shell { margin-top: 0; }
+	/* Room to scroll the last rows of the chart out from under the panel. */
+	.layout:has(> .panel[data-open='true']) { padding-bottom: 42dvh; }
+}
+
+/*
+ * A laptop has room for the panel beside the chart if the map gives up its
+ * column. The map comes back when the panel is closed. The user chose this in
+ * December 2026 over an eight-column grid and over a panel along the bottom.
+ */
+@media (min-width: 1220px) and (max-width: 1499.98px) {
+	.layout:has(> .panel[data-open='true']) {
+		grid-template-columns: minmax(0, 1fr) 21rem;
+		gap: 1.25rem;
+	}
+	.js .layout:has(> .panel[data-open='true']) > .map-dock { display: none; }
+	.js .panel {
+		position: sticky;
+		top: calc(var(--toolbar-h) + 1rem);
+		width: auto;
+		height: auto;
+		max-height: calc(100dvh - var(--toolbar-h) - 2rem);
+		padding: 0 0 1rem 1rem;
+		border-left: 1px solid var(--rule-soft);
+		box-shadow: none;
+	}
+	.layout:has(> .panel[data-open='true']) .chart[data-layout='matrix'] .cell { font-size: .7rem; }
+	.layout:has(> .panel[data-open='true']) .chart[data-layout='matrix'] .seam { display: inline; }
+}
+@media (min-width: 1220px) and (max-width: 1320px) {
+	.layout:has(> .panel[data-open='true']) .chart[data-layout='matrix'] .seam-narrowest { display: inline; }
+}
+
+/* Scrolling a cell into view stops above a panel that covers the bottom of the
+   window. The two heights are the panel's own. */
+@media (min-width: 901px) and (max-width: 1219.98px) {
+	html:has(.panel[data-open='true']):not(:has(.chart[data-layout='cards'])) { scroll-padding-bottom: 42dvh; }
+}
+@media (max-width: 900px) {
+	html:has(.panel[data-open='true']) { scroll-padding-bottom: min(70dvh, 34rem); }
+}
+
+/*
  * Wide enough to give the panel a column instead of laying it over the chart.
  * It stays in place when nothing is selected, so choosing an instruction does
  * not shove the whole chart sideways.
@@ -2062,8 +2127,8 @@ button.ghost:hover { color: var(--fg); border-color: var(--accent); }
  * The cards keep the column at any width above the bottom-sheet one.
  *
  * A byte grid is a shape, and taking 24rem off it at 1200px would fold sixteen
- * columns into eight and redraw every row — so the grid earns its rail only
- * when there is room to spare, and until then the panel lies over the top. A
+ * columns into eight and redraw every row — so the grid has its own rules
+ * above for where the panel goes at each width. A
  * field of cards has no shape to lose: it reflows to whatever width it is
  * given, and the panel opening over it hides the cards next to the one just
  * clicked, which are exactly the cards being compared with it.
@@ -2497,7 +2562,8 @@ body.example-expanded .panel-head {
 
 body.example-expanded .panel-head::before { display: none; }
 body.example-expanded .panel-close { margin-top: 0; }
-body.example-expanded .panel-body { width: 100%; height: 100%; font-size: 1rem; }
+body.example-expanded .panel-head { margin-right: 0; }
+body.example-expanded .panel-body { columns: auto; width: 100%; height: 100%; font-size: 1rem; }
 body.example-expanded .panel-body > .detail { display: none; }
 
 body.example-expanded .example-shell {
