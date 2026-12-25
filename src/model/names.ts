@@ -73,10 +73,37 @@ const IN_WORD: readonly (readonly [string, string])[] = [
   ['cmpxchg', 'cmp<wbr>xchg'],
 ];
 
+/**
+ * Breaks that are used only where grid cells are too narrow for the whole word.
+ *
+ * `|` marks each break. They are written as `<wbr class="seam">`, and the
+ * stylesheet turns them on by window width. If they were always on, a cell wide
+ * enough for `call` / `_indirect` would show `call_in` / `direct`, because a
+ * browser fills each line as far as it can.
+ *
+ * Making each word an `inline-block` would avoid that, but then Ctrl+F in
+ * Chrome no longer finds `call_indirect`.
+ */
+const SEAMS: readonly string[] = [
+  'un|reach', 're|throw', 'dele|gate', 'mem|ory', 'pop|cnt', 'near|est',
+  'copy|sign', 'ex|tend', 'con|vert', 'de|mote', 'pro|mote', 'inter|pret', 'sus|pend',
+  're|sume', 'de|fault', 'ex|tern', 'shar|ed', 'shuf|fle', 'swiz|zle', 'ex|tract',
+  're|place', 'and|not', 'bit|select', 'bit|mask', 'nar|row', 'ext|add', 'ext|mul',
+  'q15|mulr', 're|laxed', 'n|madd', 'atom|ic', 'rmw|16', 'rmw|32',
+];
+
+/** As SEAMS, but only in the narrowest cells. In others `_indirect` fits on a line. */
+const NARROWEST_SEAMS: readonly string[] = ['in|direct'];
+
 /** Inserts `<wbr>` hints into an already-escaped name fragment. */
 export function addWordBreaks(escaped: string): string {
   let out = escaped.replace(/\./g, '.<wbr>').replace(/_/g, '<wbr>_');
   for (const [from, to] of IN_WORD) out = out.split(from).join(to);
+  for (const [seams, cls] of [[SEAMS, 'seam'], [NARROWEST_SEAMS, 'seam-narrowest']] as const) {
+    for (const seam of seams) {
+      out = out.split(seam.replace('|', '')).join(seam.replace('|', `<wbr class="${cls}">`));
+    }
+  }
   return out;
 }
 

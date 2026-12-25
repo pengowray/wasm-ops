@@ -12,8 +12,10 @@
 
 	--bg: #ffffff;
 	--fg: #1c1c1c;
-	--fg-dim: #666666;
-	--fg-faint: #999999;
+	/* Faint text is still text: both greys are at least 4.5:1 on every surface
+	   they are used on, including --surface-sunk. */
+	--fg-dim: #555555;
+	--fg-faint: #6b6b6b;
 	--rule: #cccccc;
 	--rule-soft: #e6e6e6;
 	--surface: #f7f7f7;
@@ -80,7 +82,7 @@
 		--bg: #1c1c1c;
 		--fg: #f2f2f2;
 		--fg-dim: #b4b4b4;
-		--fg-faint: #7d7d7d;
+		--fg-faint: #959595;
 		--rule: #3d3d3d;
 		--rule-soft: #2c2c2c;
 		--surface: #262626;
@@ -121,7 +123,7 @@
 	--bg: #1c1c1c;
 	--fg: #f2f2f2;
 	--fg-dim: #b4b4b4;
-	--fg-faint: #7d7d7d;
+	--fg-faint: #959595;
 	--rule: #3d3d3d;
 	--rule-soft: #2c2c2c;
 	--surface: #262626;
@@ -240,7 +242,7 @@ h1 { font-size: 1.5rem; margin: 0; }
 	z-index: 20;
 	flex-wrap: wrap;
 	gap: .5rem 1.25rem;
-	align-items: flex-start;
+	align-items: center;
 	margin: 1.25rem 0;
 	padding: .6rem .8rem;
 	background: var(--surface);
@@ -268,7 +270,7 @@ h1 { font-size: 1.5rem; margin: 0; }
 }
 
 /* `legend` cannot be a flex item, so it is floated out of the flex flow. */
-.control legend { float: left; line-height: 1.9; }
+.control legend { float: left; line-height: 2.2; }
 
 .control label {
 	display: inline-flex;
@@ -366,7 +368,8 @@ h1 { font-size: 1.5rem; margin: 0; }
 .search-count {
 	grid-column: 2;
 	min-height: 1.1em;
-	margin-top: .1rem;
+	/* Clears the focus ring of the box above. */
+	margin-top: .3rem;
 	font-size: .72rem;
 	line-height: 1.1;
 	color: var(--fg-faint);
@@ -1138,6 +1141,24 @@ button.ghost:hover { color: var(--fg); border-color: var(--accent); }
 /* In a cell the opcode labels the instruction; it should not outshout it. */
 .cell-hex .op-utype { display: none; }
 
+/*
+ * Cells narrower than about 60px, where the longest words do not fit: the
+ * sixteen-column grid just above its breakpoint, the same grid just after the
+ * details panel takes a column, and phones. Smaller lettering where there is
+ * room to make it smaller, and breaks between syllables (see SEAMS in
+ * names.ts) for the words that still do not fit.
+ */
+.seam, .seam-narrowest { display: none; }
+@media (min-width: 901px) and (max-width: 1040px), (min-width: 1500px) and (max-width: 1620px) {
+	.chart[data-layout='matrix'] .cell { font-size: .7rem; }
+}
+@media (max-width: 480px), (min-width: 901px) and (max-width: 1040px), (min-width: 1500px) and (max-width: 1560px) {
+	.chart[data-layout='matrix'] .seam { display: inline; }
+}
+@media (max-width: 480px), (min-width: 901px) and (max-width: 940px) {
+	.chart[data-layout='matrix'] .seam-narrowest { display: inline; }
+}
+
 /* Hugs the text rather than filling the cell, so the flat background over the
    crosshatch is only as wide as the lettering needs. */
 .cell-name { display: inline-block; align-self: center; max-width: 100%; }
@@ -1414,6 +1435,13 @@ button.ghost:hover { color: var(--fg); border-color: var(--accent); }
 	color: var(--fg-faint);
 }
 
+/* The summary makes a second line under the name. Without a row of their own
+   the two columns after it were placed on that second line, below the name. */
+@media (min-width: 801px) {
+	.chart[data-layout='table'] .cell-cat { grid-area: 1 / 3; }
+	.chart[data-layout='table'] .cell-status { grid-area: 1 / 4; }
+}
+
 /*
  * Narrow windows cannot carry four columns, so the row folds to two: the byte
  * on the left, everything about it in a block on the right.
@@ -1676,9 +1704,15 @@ button.ghost:hover { color: var(--fg); border-color: var(--accent); }
 	top: 0;
 	display: flex;
 	justify-content: flex-end;
-	padding: .6rem 0;
-	background: var(--bg);
+	/* No height of its own, so the close button sits beside the opcode and the
+	   name instead of on an empty row above them. */
+	z-index: 1;
+	height: 0;
 }
+.panel-close { flex: none; margin-top: .6rem; background: var(--bg); }
+.panel-body > .detail { border-top: 0; }
+/* Keeps a long name clear of the close button. */
+.panel-body .detail-op, .panel-body .detail-name { padding-right: 2.6rem; }
 
 .panel-empty { display: none; }
 
@@ -2423,7 +2457,8 @@ html:not(.js) .about-body { overflow: visible; }
 		background: var(--rule);
 		border-radius: 999px;
 	}
-	.panel-head { position: sticky; padding-top: 1rem; }
+	/* Tall enough to keep scrolled text out from under the handle. */
+	.panel-head { height: 1rem; background: var(--bg); }
 }
 
 /*
@@ -2461,6 +2496,7 @@ body.example-expanded .panel-head {
 }
 
 body.example-expanded .panel-head::before { display: none; }
+body.example-expanded .panel-close { margin-top: 0; }
 body.example-expanded .panel-body { width: 100%; height: 100%; font-size: 1rem; }
 body.example-expanded .panel-body > .detail { display: none; }
 
@@ -2483,6 +2519,9 @@ body.example-expanded .example-expand {
 }
 body.example-expanded .example-note { max-width: 70ch; }
 body.example-expanded .example-workspace {
+	/* Named, because an example without a note has one row fewer, and the
+	   workspace then took the note's row and stopped a third of the way down. */
+	grid-row: 3;
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 	gap: 1rem;
