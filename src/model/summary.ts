@@ -12,6 +12,7 @@
  * line is shown.
  */
 
+import { SUMMARIES } from './summaries.ts';
 import type { Opcode } from './types.ts';
 
 /** What the operation does, ignoring the type it does it to. */
@@ -86,8 +87,24 @@ const GLOSS: Record<string, string> = {
   bitselect: 'pick bits from two vectors by a mask',
 };
 
-/** Operations whose gloss would only repeat the name. */
-const SAY_NOTHING = new Set(['block', 'loop', 'if', 'else', 'end', 'const']);
+/** What an atomic read-modify-write does to the old value. */
+const RMW: Record<string, string> = {
+  add: 'add to',
+  sub: 'subtract from',
+  and: 'AND',
+  or: 'OR',
+  xor: 'XOR',
+};
+
+/** What an atomic read-modify-write works on. `rmw8` and wider name a size. */
+function rmwTarget(name: string): string {
+  if (name.startsWith('global.')) return 'a global';
+  if (name.startsWith('table.')) return 'a table element';
+  if (name.startsWith('struct.')) return 'a struct field';
+  if (name.startsWith('array.')) return 'an array element';
+  const width = bytes(/\.rmw(\d+)\./.exec(name)?.[1]);
+  return width ? `${width} in memory` : 'a value in memory';
+}
 
 function bytes(opbits: string | undefined): string | null {
   if (!opbits || /x/.test(opbits)) return null;
@@ -97,13 +114,28 @@ function bytes(opbits: string | undefined): string | null {
 }
 
 export function summarize(op: Opcode): string | null {
+  if (!op.name) return null;
+
+  // A withdrawn encoding can share a name with a current instruction and mean
+  // something different, so it gets no summary from the list.
+  if (op.status !== 'withdrawn') {
+    const written = SUMMARIES[op.name] ?? SUMMARIES[op.name.replace(/^[if]\d+(x\d+)?\./, '*.')];
+    if (written) return written;
+  }
+
   const parts = op.parts;
   const mainop = parts?.mainop;
-  if (!op.name || !mainop || SAY_NOTHING.has(mainop)) return null;
+  if (!mainop) return null;
+
+  const atomic = op.name.includes('.atomic.');
+  if (atomic && op.name.includes('.rmw') && RMW[mainop]) {
+    return `atomically ${RMW[mainop]} ${rmwTarget(op.name)}, return the old value`;
+  }
 
   const gloss = GLOSS[mainop];
   if (!gloss) return null;
 
+  const atomically = atomic ? 'atomically ' : '';
   const sign = parts?.sign;
   const width = bytes(parts?.opbits);
 
@@ -111,9 +143,10 @@ export function summarize(op: Opcode): string | null {
   // spare bits on the way in.
   if (mainop === 'load' && width) {
     const fill = sign === 's' ? 'sign-extended' : sign === 'u' ? 'zero-extended' : null;
-    return fill ? `read ${width} from memory, ${fill}` : `read ${width} from memory`;
+    const read = `${atomically}read ${width} from memory`;
+    return fill ? `${read}, ${fill}` : read;
   }
-  if (mainop === 'store' && width) return `write the low ${width} to memory`;
+  if (mainop === 'store' && width) return `${atomically}write the low ${width} to memory`;
 
   // `trunc` with a source type is a float-to-integer conversion, not a rounding
   // mode — and the saturating variants differ in what they do out of range,
@@ -125,6 +158,8 @@ export function summarize(op: Opcode): string | null {
       : 'float to integer, trapping out of range';
     return sign ? `${how}, ${sign === 's' ? 'signed' : 'unsigned'}` : how;
   }
+
+  if (atomic && (mainop === 'load' || mainop === 'store')) return atomically + gloss;
 
   if (sign) return `${gloss}, ${sign === 's' ? 'signed' : 'unsigned'}`;
   return gloss;
