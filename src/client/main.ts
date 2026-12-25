@@ -547,6 +547,7 @@ function start(
    * nothing is moving anyway.
    */
   function applySearch(animate = false): void {
+    searchPending = false;
     const query = searchInput?.value.trim() ?? '';
     hits = search.find(query);
     highlighter.found(new Set(hits.map((hit) => hit.op.id)), query);
@@ -567,10 +568,12 @@ function start(
   }
 
   let searchTimer = 0;
+  let searchPending = false;
   searchInput?.addEventListener('input', () => {
     // The cross follows the keystroke, not the debounced search behind it.
     if (clearX) clearX.hidden = !searchInput.value;
     window.clearTimeout(searchTimer);
+    searchPending = true;
     // Long enough to gather a burst of typing, short enough that the list looks
     // like it is following the query rather than catching up with it.
     searchTimer = window.setTimeout(() => applySearch(), 110);
@@ -633,6 +636,12 @@ function start(
     if (event.key === 'Enter') {
       // Never submits: the form would reload the page and lose everything.
       event.preventDefault();
+      // Enter can arrive before the delayed search has run. The list is then
+      // empty, or still shows the results for the previous letters.
+      if (searchPending) {
+        window.clearTimeout(searchTimer);
+        applySearch();
+      }
       results?.choose();
       searchInput.blur();
       return;
@@ -792,8 +801,9 @@ function start(
   // Ids look like `0x28` or `0xFD.256`. Matched case-insensitively against the
   // real keys rather than normalised by hand, since only the hex part has a
   // case to get wrong.
-  const wanted = decodeURIComponent(location.hash.slice(1)).toLowerCase();
-  if (wanted) {
+  const openFromHash = (): void => {
+    const wanted = decodeURIComponent(location.hash.slice(1)).toLowerCase();
+    if (!wanted) return;
     const key = [...byId.keys()].find((id) => id.toLowerCase() === wanted);
     const cell = key
       ? chart.querySelector<HTMLElement>(`.cell[data-key="${CSS.escape(key)}"]`)
@@ -803,5 +813,9 @@ function start(
       highlighter.pin(cell);
       cell.scrollIntoView({ block: 'center' });
     }
-  }
+  };
+  openFromHash();
+  // A link pasted into the address bar of a page that is already open changes
+  // the hash without loading the page again.
+  window.addEventListener('hashchange', openFromHash);
 }
